@@ -216,6 +216,39 @@ enum Console {
     SeriesS,
 }
 
+/// Personal fork: Streamline (`streamline\`) and XeSS (`xess\`) are found
+/// beside `vodka.exe` without a variable, but DLSS, FSR and MFG Unlocker only
+/// through `LARP_DLSS_PATH`, `LARP_FSR_PATH` and `LARP_MFG_UNLOCKER`, which
+/// AmericasLauncher sets for its own "vodka" runner and not for a custom
+/// repository. Where one is unset or empty and its file is in the usual
+/// folder beside `vodka.exe` (`scripts/get-runtimes.ps1`'s layout), set it.
+/// A variable the launcher or user sets is left as it is.
+fn default_runtime_paths() {
+    let Some(dir) = std::env::current_exe().ok().and_then(|exe| exe.parent().map(std::path::Path::to_path_buf)) else {
+        return;
+    };
+    // (variable, the path it names, the file that must be there)
+    let defaults = [
+        ("LARP_DLSS_PATH", dir.join("dlss"), dir.join("dlss").join("nvngx_dlss.dll")),
+        ("LARP_FSR_PATH", dir.join("fsr"), dir.join("fsr").join("amd_fidelityfx_loader_dx12.dll")),
+        ("LARP_MFG_UNLOCKER", dir.join("mfg").join("MFGUnlocker.dll"), dir.join("mfg").join("MFGUnlocker.dll")),
+    ];
+    for (name, value, needed) in defaults {
+        if std::env::var_os(name).is_some_and(|v| !v.is_empty()) {
+            continue;
+        }
+        if !needed.is_file() {
+            tracing::info!(variable = name, missing = %needed.display(), "runtime path: not set, and nothing beside vodka.exe");
+            continue;
+        }
+        // SAFETY: called at the top of `main`, before this process starts any
+        // thread (logging's init starts none), so nothing reads the
+        // environment concurrently.
+        unsafe { std::env::set_var(name, &value) };
+        tracing::info!(variable = name, path = %value.display(), "runtime path: set from the folder beside vodka.exe");
+    }
+}
+
 fn main() -> Result<()> {
     #[cfg(windows)]
     tune_allocator();
@@ -248,6 +281,7 @@ fn main() -> Result<()> {
         "baseline x86-64 (no AVX2)"
     };
     tracing::info!(build = std::hint::black_box(BUILD_ID), cpu, "vodka build");
+    default_runtime_paths();
     larp_tracy::thread_name("larp-main");
     larp_tracy::wait_for_profiler();
     let cli = Cli::parse();
