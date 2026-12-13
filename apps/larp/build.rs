@@ -145,10 +145,20 @@ fn compile(dxc: &Path, from: &Path, to: &Path, profile: &str, opt: &str) -> Resu
 /// shader folder that way. Stage the same files beside other Cargo builds.
 fn stage_replacements(out: &Path, built: &[PathBuf]) {
     let cargo_out = PathBuf::from(std::env::var_os("OUT_DIR").expect("Cargo sets OUT_DIR"));
-    // <profile>/build/larp-<hash>/out
-    let Some(bin) = cargo_out.ancestors().nth(2)
-        .filter(|p| p.ends_with("build")).and_then(Path::parent) else {
-        println!("cargo:warning=Cannot locate the profile folder from {}", cargo_out.display());
+    // <profile>/build/larp-<hash>/out, or since Cargo 1.100's build-dir layout
+    // <profile>/build/larp/<hash>/out (AmericasLauncher builds with `+stable`).
+    let Some(bin) = [2, 3]
+        .into_iter()
+        .filter_map(|n| cargo_out.ancestors().nth(n))
+        .find(|p| p.ends_with("build"))
+        .and_then(Path::parent)
+    else {
+        println!(
+            "cargo:warning=Cannot locate the profile folder from {}: replacement shaders are NOT staged \
+             beside vodka.exe, so the game runs without them unless LARP_SHADER_REPLACE names {}",
+            cargo_out.display(),
+            out.display()
+        );
         return;
     };
     if bin.ancestors().nth(2) == out.parent() {
