@@ -73,6 +73,10 @@ opt-level = 2
 debug = "line-tables-only"
 # Whole-program Fat LTO across crates (`larp-hle` <-> `larp-gpu` hot path).
 lto = "fat"
+# One codegen unit, as the published builds use (`scripts/build-release.ps1`),
+# so plain `cargo build --release` gets the same optimization. Slower to
+# build, faster to run. `diag` and `tracy` inherit it.
+codegen-units = 1
 
 # The development build: release code generation plus the `diagnostics`
 # feature (`cargo build --profile diag -p larp --features diagnostics`),

@@ -39,6 +39,27 @@ fn main() {
     }
     replacements();
     build_id();
+    cpu_target();
+}
+
+/// Personal fork: `.cargo/config.toml` builds for Zen 3 (`target-cpu=znver3`).
+/// A `RUSTFLAGS` or `CARGO_ENCODED_RUSTFLAGS` set by a launcher, even an empty
+/// one, replaces that and gives a baseline x86-64 (SSE2) binary. Say so, rather
+/// than shipping a slower build without notice.
+fn cpu_target() {
+    println!("cargo:rerun-if-env-changed=RUSTFLAGS");
+    println!("cargo:rerun-if-env-changed=CARGO_ENCODED_RUSTFLAGS");
+    if std::env::var("CARGO_CFG_TARGET_ARCH").as_deref() != Ok("x86_64") {
+        return;
+    }
+    let features = std::env::var("CARGO_CFG_TARGET_FEATURE").unwrap_or_default();
+    if !features.split(',').any(|f| f == "avx2") {
+        println!(
+            "cargo:warning=vodka is being built without AVX2 (no target-cpu): a RUSTFLAGS or \
+             CARGO_ENCODED_RUSTFLAGS variable overrides .cargo/config.toml's target-cpu=znver3. \
+             Unset it, or add -C target-cpu=znver3 to it."
+        );
+    }
 }
 
 /// Embeds `VODKA_BUILD_ID` (set by `scripts/build-release.ps1` to the commit

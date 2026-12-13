@@ -3,3 +3,13 @@
 # layer asks for none, and on Windows their set-up loads every module's
 # symbols through DbgHelp and changes `_NT_SYMBOL_PATH`.
 TRACY_CLIENT_SYS_CXXFLAGS = "-DTRACY_NO_CALLSTACK"
+
+# Personal fork: built for and run on one PC only (Ryzen 7 5800X3D, Zen 3).
+# `znver3` enables AVX2, FMA, BMI1/2 and the rest of Zen 3's instruction set
+# and tunes scheduling for it. Without this, a plain `cargo build --release`
+# (AmericasLauncher's) targets baseline x86-64 (SSE2 only).
+# A `RUSTFLAGS` or `CARGO_ENCODED_RUSTFLAGS` environment variable, even an
+# empty one, replaces this; `apps/larp/build.rs` warns when that happens.
+# The binary will not start on CPUs without these features.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-cpu=znver3"]
