@@ -249,6 +249,54 @@ fn default_runtime_paths() {
     }
 }
 
+/// Personal fork: the output size is given only through `LARP_RESOLUTION`,
+/// which AmericasLauncher sets for its own "vodka" runner and not for a
+/// custom repository. Unset, the title keeps its saved size (3840x2160 on
+/// Series X), so a 1440p monitor got a 4K output with DLSS upscaling to it.
+/// Where it is unset or empty, set it to the primary monitor's current mode
+/// if that is one of the Resolution option's sizes. A value the launcher or
+/// user sets is left as it is.
+fn default_resolution() {
+    const NAME: &str = "LARP_RESOLUTION";
+    if std::env::var_os(NAME).is_some_and(|v| !v.is_empty()) {
+        return;
+    }
+    let Some((w, h)) = primary_monitor_mode() else {
+        tracing::info!(variable = NAME, "resolution: not set, and the monitor's mode is unknown; the title keeps its saved size");
+        return;
+    };
+    let text = format!("{w}x{h}");
+    if larp_game::settings::output_choice(&text).is_none() {
+        tracing::info!(variable = NAME, monitor = %text, "resolution: not set, and the monitor's mode is not a Resolution choice; the title keeps its saved size");
+        return;
+    }
+    // SAFETY: called at the top of `main`, before this process starts any
+    // thread, so nothing reads the environment concurrently.
+    unsafe { std::env::set_var(NAME, &text) };
+    tracing::info!(variable = NAME, value = %text, "resolution: set from the primary monitor's current mode");
+}
+
+/// The primary monitor's current mode in pixels (not scaled by DPI).
+#[cfg(windows)]
+fn primary_monitor_mode() -> Option<(u32, u32)> {
+    use windows_sys::Win32::Graphics::Gdi::{DEVMODEW, ENUM_CURRENT_SETTINGS, EnumDisplaySettingsW};
+    // SAFETY: a zeroed DEVMODEW is a valid value; `dmSize` is set as the
+    // call requires, and a null device name means the primary display.
+    unsafe {
+        let mut mode: DEVMODEW = std::mem::zeroed();
+        mode.dmSize = std::mem::size_of::<DEVMODEW>() as u16;
+        if EnumDisplaySettingsW(std::ptr::null(), ENUM_CURRENT_SETTINGS, &mut mode) == 0 {
+            return None;
+        }
+        (mode.dmPelsWidth > 0 && mode.dmPelsHeight > 0).then_some((mode.dmPelsWidth, mode.dmPelsHeight))
+    }
+}
+
+#[cfg(not(windows))]
+fn primary_monitor_mode() -> Option<(u32, u32)> {
+    None
+}
+
 fn main() -> Result<()> {
     #[cfg(windows)]
     tune_allocator();
@@ -282,6 +330,7 @@ fn main() -> Result<()> {
     };
     tracing::info!(build = std::hint::black_box(BUILD_ID), cpu, "vodka build");
     default_runtime_paths();
+    default_resolution();
     larp_tracy::thread_name("larp-main");
     larp_tracy::wait_for_profiler();
     let cli = Cli::parse();
